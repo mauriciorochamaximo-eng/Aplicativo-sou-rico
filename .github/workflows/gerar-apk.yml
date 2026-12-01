@@ -1,0 +1,68 @@
+name: Gerar APK do Sou Rico
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'SOU_RICO_ANDROID_FONTE.zip'
+      - '.github/workflows/gerar-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    name: Compilar aplicativo Android
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar arquivos
+        uses: actions/checkout@v4
+
+      - name: Descompactar aplicativo
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f SOU_RICO_ANDROID_FONTE.zip || {
+            echo 'ERRO: o arquivo SOU_RICO_ANDROID_FONTE.zip nao esta na raiz.'
+            ls -lah
+            exit 1
+          }
+          unzip -t SOU_RICO_ANDROID_FONTE.zip > /dev/null
+          mkdir -p projeto
+          unzip -q SOU_RICO_ANDROID_FONTE.zip -d projeto
+          test -f projeto/settings.gradle
+          test -f projeto/app/build.gradle
+          test -f projeto/app/src/main/assets/index.html
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Android
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Instalar SDK
+        shell: bash
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+
+      - name: Preparar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar APK
+        shell: bash
+        run: gradle --no-daemon --project-dir projeto :app:assembleDebug
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SouRico-APK-Android
+          path: projeto/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
